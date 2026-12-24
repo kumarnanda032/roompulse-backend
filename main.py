@@ -1,5 +1,8 @@
 import os
 import secrets
+
+import time
+
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal
@@ -15,6 +18,7 @@ API_KEY = os.getenv("API_KEY")
 
 db = MongoClient(MONGO_URL, tz_aware=True)["roompulse"]
 status = {"light": "UNKNOWN", "fan": "UNKNOWN", "wokwi": "OFFLINE"}
+last_seen = 0.0
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
 
 
@@ -26,9 +30,12 @@ def on_message(c, userdata, msg):
     device = msg.topic.split("/")[2]
     state = msg.payload.decode()
 
-    if device == "esp":  # Wokwi ONLINE / OFFLINE
-        if state in ("ONLINE", "OFFLINE"):
-            status["wokwi"] = state
+    if device == "esp":
+        global last_seen
+        if state == "OFFLINE":
+            last_seen = 0.0
+        elif state == "ONLINE" and not msg.retain:  # ignore old saved messages
+            last_seen = time.monotonic()
         return
 
     if device not in ("light", "fan") or state not in ("ON", "OFF"):
@@ -76,7 +83,8 @@ app.add_middleware(
 
 @app.get("/status")
 def get_status():
-    return status
+    alive = last_seen > 0 and time.monotonic() - last_seen < 20
+    return {**status, "wokwi": "ONLINE" if alive else "OFFLINE"}
 
 
 @app.get("/history")
