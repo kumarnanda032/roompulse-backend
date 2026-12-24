@@ -14,7 +14,7 @@ MONGO_URL = os.getenv("MONGO_URL", "mongodb://localhost:27017")
 API_KEY = os.getenv("API_KEY")
 
 db = MongoClient(MONGO_URL, tz_aware=True)["roompulse"]
-status = {"light": "UNKNOWN", "fan": "UNKNOWN"}
+status = {"light": "UNKNOWN", "fan": "UNKNOWN", "wokwi": "OFFLINE"}
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
 
 
@@ -25,7 +25,13 @@ def on_connect(c, userdata, flags, reason_code, properties):
 def on_message(c, userdata, msg):
     device = msg.topic.split("/")[2]
     state = msg.payload.decode()
-    if device not in status or state not in ("ON", "OFF"):
+
+    if device == "esp":  # Wokwi ONLINE / OFFLINE
+        if state in ("ONLINE", "OFFLINE"):
+            status["wokwi"] = state
+        return
+
+    if device not in ("light", "fan") or state not in ("ON", "OFF"):
         return
     status[device] = state
     now = datetime.now(timezone.utc)
