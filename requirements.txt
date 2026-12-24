@@ -1,0 +1,4 @@
+fastapi
+uvicorn
+paho-mqtt>=2
+pymongo
